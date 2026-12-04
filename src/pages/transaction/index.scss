@@ -1,0 +1,37 @@
+.tx {
+  padding: 24px;
+
+  .tx-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 20px 24px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .left {
+      .type-badge {
+        display: inline-block;
+        padding: '4px 14px';
+        border-radius: 12px;
+        font-size: 22px;
+        margin-bottom: 8px;
+
+        &.add { background: #e8f5e9; color: #2e7d32; }
+        &.discard { background: #ffebee; color: #c62828; }
+        &.adjust { background: #fff3e0; color: #e65100; }
+      }
+      .item-name { font-size: 30px; font-weight: 500; }
+      .reason { font-size: 22px; color: #888; margin-top: 6px; }
+    }
+    .time { font-size: 22px; color: #aaa; }
+  }
+
+  .empty {
+    text-align: center;
+    padding: 80px 0;
+    color: #aaa;
+    font-size: 28px;
+  }
+}

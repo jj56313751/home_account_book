@@ -1,0 +1,15 @@
+{
+  "name": "sendReminder",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": { "wx-server-sdk": "latest" },
+  "config": {
+    "triggers": [
+      {
+        "name": "dailyExpireCheck",
+        "type": "timer",
+        "config": "0 0 9 * * * *"
+      }
+    ]
+  }
+}

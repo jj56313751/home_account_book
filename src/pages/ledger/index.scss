@@ -1,0 +1,58 @@
+.ledger {
+  padding: 24px;
+
+  .filter-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+
+    .filter-tag {
+      padding: '8px 20px';
+      border-radius: 20px;
+      font-size: 24px;
+      background: #fff;
+      color: #666;
+      border: 1px solid #eee;
+
+      &.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: #fff;
+        border: none;
+      }
+    }
+  }
+
+  .item-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 20px 24px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+
+    .left { flex: 1; }
+
+    .name { font-size: 30px; font-weight: 500; }
+    .meta { font-size: 22px; color: #888; margin-top: 6px; }
+    .location { font-size: 22px; color: #999; margin-top: 4px; }
+    .expire { font-size: 22px; color: #667eea; }
+    .expire.warn { color: #e67e22; }
+    .expire.danger { color: #e74c3c; }
+    .expire.ok { color: #27ae60; }
+
+    .right {
+      .qty { font-size: 36px; font-weight: 600; color: #1a1a1a; }
+      .unit { font-size: 22px; color: #888; margin-left: 4px; }
+    }
+  }
+
+  .empty {
+    text-align: center;
+    padding: 80px 0;
+    color: #aaa;
+    font-size: 28px;
+  }
+}
