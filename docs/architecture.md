@@ -18,6 +18,7 @@
                     │  pages/*.tsx           │
                     │    ↓                  │
                     │  services/*.ts         │
+                    │  (item/family/ai...)   │
                     │    ↓                  │
                     │  utils/cloud/*.ts      │
                     │    ↓                  │
@@ -27,23 +28,126 @@
               ┌───────────────┴───────────────┐
               │     微信云开发 (CloudBase)     │
               │                                │
-              │  ┌─────────┐  ┌──────────────┐ │
-              │  │ 云函数   │  │  定时触发器    │ │
-              │  │ (Node.js)│  │  sendReminder │ │
-              │  └────┬────┘  └──────┬───────┘ │
-              │       │              │          │
-              │  ┌────┴──────────────┴───────┐ │
-              │  │      云数据库 (MongoDB)     │ │
-              │  │  items / transactions      │ │
-              │  │  locations / categories    │ │
-              │  │  reminders / family_members │ │
-              │  └────────────────────────────┘ │
+              │  ┌──────────────────────────┐  │
+              │  │  云函数层 (Node.js)        │  │
+              │  │                           │  │
+              │  │  认证/家庭管理             │  │
+              │  │  ├─ authLogin             │  │
+              │  │  ├─ familyCreate/Join/... │  │
+              │  │  └─ familyMigrate         │  │
+              │  │                           │  │
+              │  │  AI 配置                  │  │
+              │  │  ├─ aiConfigGet/Update    │  │
+              │  │  └─ aiConfigTest          │  │
+              │  │                           │  │
+              │  │  台账业务                 │  │
+              │  │  ├─ addItem/discard/adjust│  │
+              │  │  ├─ listItems/listMeta    │  │
+              │  │  ├─ parseVoice/parseImage│  │
+              │  │  └─ lookupBarcode         │  │
+              │  └────────────┬─────────────┘  │
+              │               │               │
+              │  ┌────────────┴─────────────┐  │
+              │  │   云数据库 (MongoDB)       │  │
+              │  │                           │  │
+              │  │  认证域                    │  │
+              │  │  ├─ users                 │  │
+              │  │  ├─ families              │  │
+              │  │  ├─ family_members         │  │
+              │  │  └─ family_ai_config      │  │
+              │  │                           │  │
+              │  │  业务域 (带 family_id)      │  │
+              │  │  ├─ items                 │  │
+              │  │  ├─ transactions          │  │
+              │  │  ├─ reminders             │  │
+              │  │  ├─ locations              │  │
+              │  │  └─ categories            │  │
+              │  └───────────────────────────┘  │
               │                                │
               │  ┌───────────────────────────┐  │
-              │  │     云存储 (COS)           │  │
+              │  │   云存储 (COS)             │  │
               │  │  物品图片 / 拍照原图        │  │
               │  └───────────────────────────┘  │
+              │                                │
+              │  ┌───────────────────────────┐  │
+              │  │  定时触发器 sendReminder    │  │
+              │  │  (每天 09:00)              │  │
+              │  └───────────────────────────┘  │
               └────────────────────────────────┘
+```
+
+## 家庭管理模块架构
+
+```
+用户 A (owner)                    用户 B (member)
+      │                                │
+      │ authLogin                      │ authLogin
+      │─────────────────────────────►  │
+      │◄──────────────────────────────│ 返回 family + role
+      │                                │
+      │ familyCreate                   │ familyJoin(invite_code)
+      │──────────────► families        │──────────────► family_members
+      │◄────────────── owner           │◄────────────── member
+      │                                │
+      │ familyInvite                   │
+      │──────────────► 生成 invite_code│
+      │◄────────────── 返回邀请码      │
+      │                                │
+      │ 分享邀请码 ──────────────────► 用户 B
+      │                                │
+      │                                │ 看到同一个 family_id 下的
+      │                                │ items/transactions/reminders
+      │                                │
+      │ aiConfigUpdate (仅 owner)      │ aiConfigGet (只读)
+      │──────────────► family_ai_config│──────────────► 返回掩码
+      │◄────────────── 配置成功        │◄────────────── 配置信息
+```
+
+**数据隔离机制**：
+
+所有业务云函数（addItem / listItems / listReminders 等）在入口处通过 `lib.requireFamily(db, cloud)` 或 `lib.getAuthContext(db, cloud)` 获取当前用户的 `family_id`，然后所有数据库操作都带 `family_id` 过滤条件。这样即使前端被篡改，也无法越权访问其他家庭的数据。
+
+## AI 配置模块架构
+
+```
+前端 familySettings 页面
+      │
+      │ aiService.getConfig()
+      │──────────────► aiConfigGet 云函数
+      │                ├─ requireFamily (权限校验)
+      │                ├─ 查询 family_ai_config
+      │                ├─ decryptApiKey → maskApiKey
+      │                └─ 返回 { provider, base_url, model_name, api_key_mask }
+      │◄──────────────
+      │
+      │ aiService.updateConfig({ provider, base_url, model_name, api_key })
+      │──────────────► aiConfigUpdate 云函数
+      │                ├─ 校验 role === 'owner'
+      │                ├─ encryptApiKey(api_key) ← AES-256-CBC
+      │                ├─ upsert family_ai_config
+      │                └─ 返回掩码
+      │◄──────────────
+      │
+      │ aiService.testConfig()
+      │──────────────► aiConfigTest 云函数
+      │                ├─ 读取配置 / 使用传入参数
+      │                ├─ axios.post(base_url + '/chat/completions')
+      │                └─ 返回 { success, message }
+      │◄──────────────
+```
+
+**Key 加密链路**：
+
+```
+明文 API Key
+    │
+    ▼ encryptApiKey() ── AES-256-CBC + AI_CONFIG_SECRET_KEY (环境变量)
+    │
+    ▼ 密文存入 family_ai_config.api_key
+    │
+    ▼ decryptApiKey() ── 云函数内部使用时解密（调用 LLM）
+    │
+    ▼ maskApiKey() ── 返回前端时掩码（aiConfigGet）
 ```
 
 ## 语音指令全链路时序
