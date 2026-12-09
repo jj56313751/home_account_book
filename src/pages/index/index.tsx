@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchItems } from '@/services/itemService'
+import { fetchAiConfig } from '@/services/familyService'
+import { guardAuth } from '@/utils/auth'
 import type { Item } from '@/models/item'
 import './index.scss'
 
@@ -11,13 +13,21 @@ export default function Index() {
   const [expiring, setExpiring] = useState<Item[]>([])
   const [expired, setExpired] = useState<Item[]>([])
   const [totalCount, setTotalCount] = useState(0)
+  const [familyName, setFamilyName] = useState('')
+  const [aiConfigured, setAiConfigured] = useState(false)
 
   const loadData = useCallback(async () => {
+    // 未登录 / 未加入家庭时跳转对应页面
+    const session = guardAuth({ requireFamily: true })
+    if (!session) return
+    setFamilyName(session.family?.name || '')
+
     setLoading(true)
-    const [activeRes, expireSoonRes, expiredRes] = await Promise.all([
+    const [activeRes, expireSoonRes, expiredRes, aiRes] = await Promise.all([
       fetchItems({ pageSize: 100 }),
       fetchItems({ expireStatus: 'expiring-soon', pageSize: 20 }),
-      fetchItems({ expireStatus: 'expired', pageSize: 20 })
+      fetchItems({ expireStatus: 'expired', pageSize: 20 }),
+      fetchAiConfig()
     ])
     if (activeRes.code === 0 && activeRes.data) {
       setItems(activeRes.data.items)
@@ -25,10 +35,11 @@ export default function Index() {
     }
     if (expireSoonRes.code === 0 && expireSoonRes.data) setExpiring(expireSoonRes.data.items)
     if (expiredRes.code === 0 && expiredRes.data) setExpired(expiredRes.data.items)
+    if (aiRes.code === 0 && aiRes.data) setAiConfigured(!!aiRes.data.configured)
     setLoading(false)
   }, [])
 
-  useEffect(() => { loadData() }, [loadData])
+  useDidShow(() => { loadData() })
 
   const today = new Date()
   const greeting = today.getHours() < 12 ? '早上好' : today.getHours() < 18 ? '下午好' : '晚上好'
@@ -36,10 +47,27 @@ export default function Index() {
   const goTo = (url: string) => Taro.navigateTo({ url })
   const goLedger = () => Taro.switchTab?.({ url: '/pages/ledger/index' }) || goTo('/pages/ledger/index')
 
+  // 拍照 / 语音依赖家庭 AI 配置，未配置时提示管理员
+  const requireAi = (url: string) => {
+    if (!aiConfigured) {
+      Taro.showModal({
+        title: '请先配置大模型',
+        content: '请家庭管理员先配置大模型 API Key',
+        showCancel: false
+      })
+      return
+    }
+    goTo(url)
+  }
+
   return (
     <View className='home'>
       {/* Hero */}
       <View className='hero'>
+        <View className='hero-top' onClick={() => goTo('/pages/familySettings/index')}>
+          <Text className='family-name'>{familyName || '我的家庭'}</Text>
+          <Text className='settings-link'>家庭设置 →</Text>
+        </View>
         <Text className='greeting'>{greeting} 👋</Text>
         <Text className='title'>家里还有 {totalCount} 件物品</Text>
       </View>
@@ -50,11 +78,11 @@ export default function Index() {
           <Text className='icon'>📷</Text>
           <Text className='label'>扫码</Text>
         </View>
-        <View className='action-card photo' onClick={() => goTo('/pages/photo/index')}>
+        <View className='action-card photo' onClick={() => requireAi('/pages/photo/index')}>
           <Text className='icon'>🖼️</Text>
           <Text className='label'>拍照</Text>
         </View>
-        <View className='action-card voice' onClick={() => goTo('/pages/voice/index')}>
+        <View className='action-card voice' onClick={() => requireAi('/pages/voice/index')}>
           <Text className='icon'>🎙️</Text>
           <Text className='label'>语音</Text>
         </View>

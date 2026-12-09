@@ -53,9 +53,9 @@ export default function Scan() {
       setLookupResult(res.data)
       setName(res.data.name || '')
       if (res.data.defaultShelfLifeDays) setShelfLifeDays(String(res.data.defaultShelfLifeDays))
-      const cat = categories.find(c => c.name === res.data.category)
+      const cat = categories.find(c => c.name === res.data?.category)
       if (!cat && res.data.category) {
-        setCategories(prev => [...prev, { _id: 'tmp', name: res.data.category as string, defaultShelfLifeDays: 30 }])
+        setCategories(prev => [...prev, { _id: 'tmp', name: (res.data?.category ?? '') as string, defaultShelfLifeDays: 30 }])
       }
       Taro.showToast({ title: '识别成功', icon: 'success' })
     } else {
@@ -101,7 +101,7 @@ export default function Scan() {
           onInput={e => setBarcode(e.detail.value)}
         />
         <Button
-          style={{ marginTop: 16, height: 72, background: '#667eea', color: '#fff', borderRadius: 36 }}
+          style={{ marginTop: 16, height: 72, lineHeight: '72px', background: '#667eea', color: '#fff', borderRadius: 36 }}
           loading={loading}
           disabled={!barcode}
           onClick={() => doLookup(barcode)}

@@ -39,8 +39,26 @@ import type {
   ListTransactionsOutput,
   // listReminders
   ListRemindersInput,
-  ListRemindersOutput
+  ListRemindersOutput,
+  // 登录 / 家庭
+  AuthLoginInput,
+  AuthLoginOutput,
+  FamilyCurrentOutput,
+  FamilyCreateInput,
+  FamilyCreateOutput,
+  FamilyJoinInput,
+  FamilyJoinOutput,
+  FamilyMembersOutput,
+  FamilyInviteInput,
+  FamilyInviteOutput,
+  FamilyRemoveMemberInput,
+  FamilyMigrateOutput,
+  // AI 配置
+  AiConfigInput,
+  AiConfigOutput,
+  AiConfigTestOutput
 } from './types'
+import { redirectToLogin, redirectToFamilySelect, updateSessionFamily } from '../auth'
 
 /**
  * 通用云函数调用封装
@@ -72,6 +90,17 @@ export async function callCloudFunction<
         code: -1,
         message: `云函数 ${name} 返回值格式异常`
       }
+    }
+
+    // 未登录：清除本地登录态并回到登录页
+    if (result.code === 401) {
+      redirectToLogin()
+    }
+
+    // 未归属家庭：清除家庭缓存并回到选择家庭页
+    if (result.code === 403 && typeof result.message === 'string' && result.message.indexOf('还没有加入家庭') >= 0) {
+      updateSessionFamily(null, null)
+      redirectToFamilySelect()
     }
 
     return result
@@ -136,4 +165,56 @@ export function listTransactions(input?: ListTransactionsInput) {
 
 export function listReminders(input?: ListRemindersInput) {
   return callCloudFunction<ListRemindersInput, ListRemindersOutput>('listReminders', input)
+}
+
+// ================ 登录 / 家庭 ================
+
+export function authLogin(input?: AuthLoginInput) {
+  return callCloudFunction<AuthLoginInput, AuthLoginOutput>('authLogin', input)
+}
+
+export function familyCurrent() {
+  return callCloudFunction<Record<string, never>, FamilyCurrentOutput>('familyCurrent')
+}
+
+export function familyCreate(input: FamilyCreateInput) {
+  return callCloudFunction<FamilyCreateInput, FamilyCreateOutput>('familyCreate', input)
+}
+
+export function familyJoin(input: FamilyJoinInput) {
+  return callCloudFunction<FamilyJoinInput, FamilyJoinOutput>('familyJoin', input)
+}
+
+export function familyMembers() {
+  return callCloudFunction<Record<string, never>, FamilyMembersOutput>('familyMembers')
+}
+
+export function familyInvite(input?: FamilyInviteInput) {
+  return callCloudFunction<FamilyInviteInput, FamilyInviteOutput>('familyInvite', input)
+}
+
+export function familyRemoveMember(input: FamilyRemoveMemberInput) {
+  return callCloudFunction<FamilyRemoveMemberInput, { removed: boolean }>('familyRemoveMember', input)
+}
+
+export function familyLeave() {
+  return callCloudFunction<Record<string, never>, { left: boolean }>('familyLeave')
+}
+
+export function familyMigrate() {
+  return callCloudFunction<Record<string, never>, FamilyMigrateOutput>('familyMigrate')
+}
+
+// ================ 家庭 AI 配置 ================
+
+export function aiConfigGet() {
+  return callCloudFunction<Record<string, never>, AiConfigOutput>('aiConfigGet')
+}
+
+export function aiConfigUpdate(input: AiConfigInput) {
+  return callCloudFunction<AiConfigInput, AiConfigOutput>('aiConfigUpdate', input)
+}
+
+export function aiConfigTest(input?: AiConfigInput) {
+  return callCloudFunction<AiConfigInput, AiConfigTestOutput>('aiConfigTest', input)
 }

@@ -80,8 +80,10 @@ export interface ListMetaOutput {
 
 // ============ parseVoice ============
 export interface ParseVoiceInput {
-  /** 语音转好的文本（由前端 ASR 后传入） */
-  text: string
+  /** 语音转好的文本，与 fileID 二选一 */
+  text?: string
+  /** 云存储中的录音 fileID，由云函数调用腾讯云 ASR 转文本 */
+  fileID?: string
 }
 export type ParseVoiceIntent = 'add' | 'discard'
 export interface ParseVoiceItem {
@@ -163,6 +165,113 @@ export interface ListRemindersInput {
 }
 export interface ListRemindersOutput {
   reminders: Reminder[]
+}
+
+// ============ 登录 / 家庭 ============
+export interface AuthUserInfo {
+  _id: string
+  openid: string
+  nickname?: string
+  avatar?: string
+}
+
+export interface FamilyInfo {
+  _id: string
+  name: string
+  owner_id?: string
+  invite_code?: string
+  invite_expires_at?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export type FamilyRoleType = 'owner' | 'member'
+
+export interface AuthLoginInput {
+  nickname?: string
+  avatar?: string
+}
+export interface AuthLoginOutput {
+  user: AuthUserInfo
+  family: FamilyInfo | null
+  role: FamilyRoleType | null
+}
+
+export interface FamilyCurrentOutput {
+  user: AuthUserInfo
+  family: FamilyInfo | null
+  role: FamilyRoleType | null
+}
+
+export interface FamilyCreateInput {
+  name: string
+}
+export interface FamilyCreateOutput {
+  family: FamilyInfo
+  role: FamilyRoleType
+}
+
+export interface FamilyJoinInput {
+  inviteCode: string
+}
+export interface FamilyJoinOutput {
+  family: FamilyInfo
+  role: FamilyRoleType
+}
+
+export interface FamilyMemberItem {
+  _id: string
+  user_id: string
+  nickname?: string
+  avatar?: string
+  role: FamilyRoleType
+  joined_at?: string
+}
+export interface FamilyMembersOutput {
+  members: FamilyMemberItem[]
+}
+
+export interface FamilyInviteInput {
+  expireDays?: number
+}
+export interface FamilyInviteOutput {
+  invite_code: string
+  invite_expires_at: string
+}
+
+export interface FamilyRemoveMemberInput {
+  memberId: string
+}
+
+export interface FamilyMigrateOutput {
+  items: number
+  transactions: number
+  reminders: number
+}
+
+// ============ 家庭 AI 配置 ============
+export interface AiConfigInput {
+  provider?: string
+  base_url?: string
+  api_key?: string
+  model_name?: string
+  extra_config?: Record<string, unknown>
+}
+export interface AiConfigOutput {
+  configured: boolean
+  can_edit?: boolean
+  provider?: string
+  base_url?: string
+  model_name?: string
+  api_key_mask?: string
+  extra_config?: Record<string, unknown>
+  updated_at?: string
+}
+export interface AiConfigTestOutput {
+  success: boolean
+  message: string
+  model?: string
+  status?: number
 }
 
 /**

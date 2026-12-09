@@ -5,6 +5,7 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
+const lib = require('./lib')
 
 const PAGE_SIZE_MAX = 100
 
@@ -14,8 +15,13 @@ exports.main = async (event, context) => {
   const pageNum = filter.pageNum || 1
   const skip = (pageNum - 1) * pageSize
 
+  // 登录态 + 家庭归属校验，强制按家庭隔离
+  const auth = await lib.requireFamily(db, cloud)
+  if (auth.error) return auth.error
+
   try {
     const where = {
+      family_id: auth.family._id,
       status: _.neq('discarded')
     }
 

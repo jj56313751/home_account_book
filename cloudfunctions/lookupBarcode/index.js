@@ -5,6 +5,7 @@
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
+const lib = require('./lib')
 
 // Mock 条码库（常用商品）
 const MOCK_BARCODES = {
@@ -22,12 +23,17 @@ const MOCK_BARCODES = {
 
 exports.main = async (event) => {
   const { barcode } = event || {}
+
+  // 登录态 + 家庭归属校验
+  const auth = await lib.requireFamily(db, cloud)
+  if (auth.error) return auth.error
+
   if (!barcode) return { code: 400, message: '缺少 barcode' }
 
   try {
-    // 1. 本地 history 查询（之前录入过的同条码物品）
+    // 1. 本地 history 查询（仅当前家庭，之前录入过的同条码物品）
     const historyRes = await db.collection('items')
-      .where({ barcode })
+      .where({ barcode, family_id: auth.family._id })
       .orderBy('createdAt', 'desc')
       .limit(1)
       .get()

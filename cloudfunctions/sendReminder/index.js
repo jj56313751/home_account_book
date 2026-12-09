@@ -35,9 +35,22 @@ exports.main = async (event) => {
           continue
         }
 
-        // 查物品拿 ownerOpenid
+        // 按家庭维度通知所有成员；未迁移的历史提醒回退到物品创建者
         let openids = []
-        if (r.itemId) {
+        if (r.family_id) {
+          const members = await db.collection('family_members')
+            .where({ family_id: r.family_id })
+            .limit(100)
+            .get()
+          const userIds = members.data.map(m => m.user_id).filter(Boolean)
+          if (userIds.length) {
+            const users = await db.collection('users')
+              .where({ _id: _.in(userIds) })
+              .limit(100)
+              .get()
+            openids = users.data.map(u => u.openid).filter(Boolean)
+          }
+        } else if (r.itemId) {
           const item = await db.collection('items').doc(r.itemId).get().catch(() => null)
           if (item && item.data && item.data.ownerOpenid) {
             openids.push(item.data.ownerOpenid)

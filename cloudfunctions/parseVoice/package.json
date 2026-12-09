@@ -2,5 +2,9 @@
   "name": "parseVoice",
   "version": "1.0.0",
   "main": "index.js",
-  "dependencies": { "wx-server-sdk": "latest" }
+  "dependencies": {
+    "wx-server-sdk": "latest",
+    "tencentcloud-sdk-nodejs-asr": "^4.1.356",
+    "axios": "^1.7.7"
+  }
 }

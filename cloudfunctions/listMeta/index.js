@@ -4,8 +4,13 @@
 const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
+const lib = require('./lib')
 
 exports.main = async () => {
+  // 登录态校验（位置/品类为全局字典，无需按家庭过滤）
+  const auth = await lib.getAuthContext(db, cloud)
+  if (auth.error) return auth.error
+
   try {
     const [locRes, catRes] = await Promise.all([
       db.collection('locations').orderBy('sort', 'asc').get(),

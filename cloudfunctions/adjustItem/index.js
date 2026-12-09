@@ -5,11 +5,18 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
+const lib = require('./lib')
 
 exports.main = async (event, context) => {
   const { OPENID } = cloud.getWXContext()
   const now = new Date()
   const { itemId, quantity, unit, locationPath, expireAt, name, reason } = event || {}
+
+  // 登录态 + 家庭归属校验
+  const auth = await lib.requireFamily(db, cloud)
+  if (auth.error) return auth.error
+  const familyId = auth.family._id
+  const userId = auth.user._id
 
   if (!itemId) {
     return { code: 400, message: '缺少 itemId' }
@@ -22,6 +29,10 @@ exports.main = async (event, context) => {
     }
 
     const item = itemRes.data
+    // 跨家庭越权校验
+    if (item.family_id !== familyId) {
+      return { code: 404, message: '物品不存在' }
+    }
     const updateData = { updatedAt: now.toISOString() }
     const snapshot = { ...item }
     let changed = false
@@ -57,7 +68,9 @@ exports.main = async (event, context) => {
         itemId,
         itemSnapshot: snapshot,
         reason: reason || Object.keys(updateData).join(','),
+        family_id: familyId,
         operatorOpenid: OPENID,
+        operator_user_id: userId,
         createdAt: now.toISOString()
       }
       await db.collection('transactions').add({ data: txData })

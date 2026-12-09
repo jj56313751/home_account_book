@@ -5,11 +5,18 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const _ = db.command
+const lib = require('./lib')
 
 exports.main = async (event, context) => {
-  const { OPENID } = cloud.getWXContext()
   const now = new Date()
   const payload = event || {}
+
+  // 登录态 + 家庭归属校验
+  const auth = await lib.requireFamily(db, cloud)
+  if (auth.error) return auth.error
+  const { OPENID } = cloud.getWXContext()
+  const familyId = auth.family._id
+  const userId = auth.user._id
 
   // 必填校验
   if (!payload.name || !payload.quantity || !payload.unit || !payload.locationPath) {
@@ -54,7 +61,9 @@ exports.main = async (event, context) => {
       expireAt: expireAt || '',
       defaultShelfLife: defaultShelfLife || 0,
       image: payload.image || '',
+      family_id: familyId,
       ownerOpenid: OPENID,
+      operator_user_id: userId,
       status: 'active',
       createdAt: now.toISOString(),
       updatedAt: now.toISOString()
@@ -70,7 +79,9 @@ exports.main = async (event, context) => {
       itemSnapshot: { ...itemData },
       quantity: itemData.quantity,
       reason: payload.reason || '',
+      family_id: familyId,
       operatorOpenid: OPENID,
+      operator_user_id: userId,
       createdAt: now.toISOString()
     }
     await db.collection('transactions').add({ data: txData })
@@ -88,6 +99,7 @@ exports.main = async (event, context) => {
             itemId,
             itemName: itemData.name,
             itemImage: itemData.image,
+            family_id: familyId,
             type: 'expire-soon',
             notifyAt: soonDate.toISOString(),
             expireAt,
@@ -103,6 +115,7 @@ exports.main = async (event, context) => {
           itemId,
           itemName: itemData.name,
           itemImage: itemData.image,
+          family_id: familyId,
           type: 'expired',
           notifyAt: expireAt,
           expireAt,

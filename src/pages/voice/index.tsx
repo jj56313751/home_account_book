@@ -1,11 +1,14 @@
 import { useState, useRef } from 'react'
 import { View, Text, Button, Textarea } from '@tarojs/components'
-import Taro, { useReady } from '@tarojs/taro'
-import { parseVoiceText } from '@/services/aiService'
-import { createItem, removeItem } from '@/services/itemService'
+import Taro, { useReady, useDidShow } from '@tarojs/taro'
+import { parseVoiceText, parseVoiceAudio } from '@/services/aiService'
+import { createItem } from '@/services/itemService'
+import { guardAuth } from '@/utils/auth'
 import './index.scss'
 
 export default function Voice() {
+  useDidShow(() => { guardAuth({ requireFamily: true }) })
+
   const [recording, setRecording] = useState(false)
   const [text, setText] = useState('')
   const [parsed, setParsed] = useState<any>(null)
@@ -15,26 +18,70 @@ export default function Voice() {
 
   useReady(() => {
     managerRef.current = Taro.getRecorderManager()
+
     managerRef.current.onStop(async (res: any) => {
       setRecording(false)
-      Taro.showToast({ title: '语音已结束，请粘贴文本', icon: 'none' })
-      console.log('record file:', res?.tempFilePath)
+      const tempFilePath = res?.tempFilePath
+      const duration = res?.duration || 0
+      const fileSize = res?.fileSize || 0
+      console.log('[voice] 录音完成:', duration, 'ms,', fileSize, 'bytes')
+
+      if (!tempFilePath || duration < 800 || (fileSize > 0 && fileSize < 1000)) {
+        Taro.showToast({ title: '录音时间太短，请重试', icon: 'none' })
+        return
+      }
+
+      setParsing(true)
+      try {
+        // 录音上传到云存储，由云函数调用腾讯云 ASR + DeepSeek 解析
+        const uploadRes = await Taro.cloud.uploadFile({
+          cloudPath: `voice/${Date.now()}.mp3`,
+          filePath: tempFilePath
+        })
+        const result = await parseVoiceAudio(uploadRes.fileID)
+        if (result.code === 0 && result.data) {
+          setText(result.data.rawText || '')
+          setParsed(result.data)
+          Taro.showToast({ title: '识别成功', icon: 'success' })
+        } else if (result.code === 402) {
+          Taro.showModal({
+            title: '请先配置大模型',
+            content: result.message || '请家庭管理员先配置大模型 API Key',
+            showCancel: false
+          })
+        } else {
+          Taro.showToast({ title: result.message || '解析失败', icon: 'none' })
+        }
+      } catch (err: any) {
+        console.error('voice asr failed', err)
+        Taro.showToast({ title: (err && err.message) || '识别失败，请重试', icon: 'none' })
+      } finally {
+        setParsing(false)
+      }
     })
+
     managerRef.current.onError((err: any) => {
       console.error('record error', err)
       setRecording(false)
+      Taro.showToast({ title: '录音出错，请重试', icon: 'none' })
     })
   })
 
   const toggleRecord = () => {
+    if (!managerRef.current) {
+      Taro.showToast({ title: '录音未就绪', icon: 'none' })
+      return
+    }
     if (recording) {
-      managerRef.current?.stop()
+      managerRef.current.stop()
     } else {
-      managerRef.current?.start({
+      setParsed(null)
+      setText('')
+      managerRef.current.start({
         duration: 60000,
-        sampleRate: 44100,
+        sampleRate: 16000,
         numberOfChannels: 1,
-        encodeBitRate: 192000,
+        encodeBitRate: 48000,
         format: 'mp3'
       })
       setRecording(true)
@@ -49,6 +96,12 @@ export default function Voice() {
     if (res.code === 0 && res.data) {
       setParsed(res.data)
       Taro.showToast({ title: '解析成功', icon: 'success' })
+    } else if (res.code === 402) {
+      Taro.showModal({
+        title: '请先配置大模型',
+        content: res.message || '请家庭管理员先配置大模型 API Key',
+        showCancel: false
+      })
     } else {
       Taro.showToast({ title: res.message || '解析失败', icon: 'none' })
     }
@@ -70,13 +123,12 @@ export default function Voice() {
       })
       setSaving(false)
       if (res.code === 0) {
-        Taro.showToast({ title: '✅ 入库成功', icon: 'success' })
+        Taro.showToast({ title: '入库成功', icon: 'success' })
         setTimeout(() => Taro.navigateBack(), 800)
       } else {
         Taro.showToast({ title: res.message || '入库失败', icon: 'none' })
       }
     } else if (parsed.intent === 'discard') {
-      // discard 需要 itemId，语音没识别 itemId，MVP 阶段让用户自己去详情页丢弃
       setSaving(false)
       Taro.showToast({ title: '丢弃请在物品详情页操作', icon: 'none' })
     }
@@ -85,11 +137,11 @@ export default function Voice() {
   return (
     <View className='voice'>
       <Text className='tip'>
-        {recording ? '录音中... 再次点击结束' : '点击按钮录音，或直接在下方输入指令'}
+        {recording ? '录音中... 再次点击结束' : '点击按钮说话，或直接在下方输入指令'}
       </Text>
 
       <View className={`mic-btn ${recording ? 'recording' : ''}`} onClick={toggleRecord}>
-        🎙️
+        录音
       </View>
 
       <View className='text-input'>
@@ -102,17 +154,17 @@ export default function Voice() {
           autoHeight
         />
         <Button
-          style={{ marginTop: 16, height: 72, background: '#667eea', color: '#fff', borderRadius: 36 }}
+          style={{ marginTop: 16, height: 72, lineHeight: '72px', background: '#667eea', color: '#fff', borderRadius: 36 }}
           loading={parsing}
           disabled={!text.trim()}
           onClick={doParse}
-        >🔍 解析指令</Button>
+        >解析指令</Button>
       </View>
 
       {parsed && (
         <View className='preview'>
           <Text className={`intent-tag ${parsed.intent}`}>
-            {parsed.intent === 'add' ? '➕ 入库' : '🗑️ 丢弃'}
+            {parsed.intent === 'add' ? '入库' : '丢弃'}
           </Text>
           <View className='row'><Text className='k'>物品</Text><Text className='v'>{parsed.item?.name || '-'}</Text></View>
           <View className='row'><Text className='k'>数量</Text><Text className='v'>{parsed.item?.quantity || '-'} {parsed.item?.unit || ''}</Text></View>
@@ -122,7 +174,7 @@ export default function Voice() {
           )}
           {parsed.missingFields.length > 0 && (
             <View className='missing'>
-              ⚠️ 未识别字段：{parsed.missingFields.join('、')}，建议在扫码/手动页面补充
+              未识别字段：{parsed.missingFields.join('、')}，建议在扫码/手动页面补充
             </View>
           )}
           <Button
@@ -130,7 +182,7 @@ export default function Voice() {
             loading={saving}
             onClick={doConfirm}
             disabled={parsed.intent === 'discard'}
-          >✅ 确认入库</Button>
+          >确认入库</Button>
         </View>
       )}
     </View>

@@ -32,12 +32,24 @@ const DEFAULT_CATEGORIES = [
   { name: '其他', defaultShelfLifeDays: 30, icon: '📦' }
 ]
 
+// 新增集合：登录/家庭/AI 配置
+const REQUIRED_COLLECTIONS = ['users', 'families', 'family_members', 'family_ai_config']
+
 exports.main = async (event, context) => {
   const { force } = event || {}
   let locationsCreated = 0
   let categoriesCreated = 0
 
   try {
+    // 集合不存在时自动创建，已存在则忽略
+    for (const name of REQUIRED_COLLECTIONS) {
+      try {
+        await db.createCollection(name)
+      } catch (e) {
+        console.log(`[initDB] 集合 ${name} 已存在，跳过创建`)
+      }
+    }
+
     // 位置
     for (const loc of DEFAULT_LOCATIONS) {
       const existing = await db.collection('locations')

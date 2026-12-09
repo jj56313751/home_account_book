@@ -1,5 +1,8 @@
 export default defineAppConfig({
   pages: [
+    'pages/login/index',
+    'pages/family/index',
+    'pages/familySettings/index',
     'pages/index/index',
     'pages/scan/index',
     'pages/photo/index',
